@@ -217,6 +217,43 @@ final class UnsplashAssetProxyQueryResult implements AssetProxyQueryResultInterf
      */
     public function count()
     {
-        return $this->unsplashQueryResult->totalObjects();
+        $total = $this->unsplashQueryResult->totalObjects();
+        if ($total > 0) {
+            return $total;
+        }
+
+        // unsplash/unsplash reads the exact header name "X-Total". With HTTP/2
+        // (and recent Guzzle), response headers arrive as "x-total", so
+        // totalObjects() becomes 0 even when photos were returned. That makes
+        // Neos Media Browser show "no assets found".
+        $total = $this->getHeaderValueCaseInsensitive('X-Total');
+        if ($total !== null) {
+            return (int)$total;
+        }
+
+        return count($this->unsplashQueryResult);
+    }
+
+    /**
+     * @param string $headerName
+     * @return string|null
+     */
+    private function getHeaderValueCaseInsensitive(string $headerName): ?string
+    {
+        $headersProperty = new \ReflectionProperty(ArrayObject::class, 'headers');
+        $headersProperty->setAccessible(true);
+        $headers = $headersProperty->getValue($this->unsplashQueryResult);
+
+        if (!is_array($headers)) {
+            return null;
+        }
+
+        foreach ($headers as $name => $values) {
+            if (strcasecmp((string)$name, $headerName) === 0 && isset($values[0])) {
+                return (string)$values[0];
+            }
+        }
+
+        return null;
     }
 }
